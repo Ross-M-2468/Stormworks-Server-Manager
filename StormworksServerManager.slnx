@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StormworksServerManager.App/StormworksServerManager.App.csproj" />
+    <Project Path="src/StormworksServerManager.Core/StormworksServerManager.Core.csproj" />
+  </Folder>
+</Solution>

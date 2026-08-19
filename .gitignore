@@ -1,0 +1,16 @@
+## .NET
+bin/
+obj/
+*.user
+
+## IDE
+.vs/
+.idea/
+*.suo
+
+## OS
+Thumbs.db
+.DS_Store
+
+## Claude Code session state
+.claude/

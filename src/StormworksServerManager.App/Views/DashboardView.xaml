@@ -1,0 +1,56 @@
+<UserControl x:Class="StormworksServerManager.App.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="{Binding ActiveInstance.Name, TargetNullValue='No instance selected'}" Style="{StaticResource SectionHeaderText}"/>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,16">
+            <Border Style="{StaticResource StatusPill}" Margin="0,0,10,0">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="8" Height="8" Fill="{Binding State, Converter={StaticResource StateToBrushConverter}}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding State}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <Button Content="▶  Start" Style="{StaticResource AccentButton}" Command="{Binding StartCommand}" Margin="0,0,8,0"/>
+            <Button Content="■  Stop" Command="{Binding StopCommand}" Margin="0,0,8,0"/>
+            <Button Content="↻  Restart" Command="{Binding RestartCommand}" Margin="0,0,8,0"/>
+            <Button Content="🗄  Backup Now" Command="{Binding BackupNowCommand}" Margin="0,0,8,0"/>
+            <Button Content="Clear Console" Command="{Binding ClearConsoleCommand}"/>
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#0A0D12" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6">
+            <ScrollViewer x:Name="ConsoleScrollViewer" VerticalScrollBarVisibility="Auto" Padding="10">
+                <ItemsControl ItemsSource="{Binding ConsoleLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                       Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" Text="{Binding CommandText, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,8,0">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding SendCommandCommand}"/>
+                </TextBox.InputBindings>
+            </TextBox>
+            <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButton}" Command="{Binding SendCommandCommand}"/>
+        </Grid>
+    </Grid>
+</UserControl>

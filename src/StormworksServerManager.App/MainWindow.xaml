@@ -1,0 +1,102 @@
+<Window x:Class="StormworksServerManager.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:StormworksServerManager.App.ViewModels"
+        xmlns:views="clr-namespace:StormworksServerManager.App.Views"
+        Title="Stormworks Server Manager" Height="820" Width="1320"
+        MinHeight="600" MinWidth="960"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ConfigViewModel}"><views:ConfigView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PlayersViewModel}"><views:PlayersView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SavesBackupsViewModel}"><views:SavesBackupsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:WorkshopViewModel}"><views:WorkshopView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:InstancesViewModel}"><views:InstancesView/></DataTemplate>
+    </Window.Resources>
+
+    <Grid Background="{StaticResource BackgroundBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Nav rail -->
+        <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="True" Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Top" Margin="18,20,18,24">
+                    <TextBlock Text="⚓ STORMWORKS" FontWeight="Bold" FontSize="14" Foreground="{StaticResource AccentBrush}"/>
+                    <TextBlock Text="Server Manager" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top" Margin="10,0">
+                    <ComboBox ItemsSource="{Binding Instances.Instances}"
+                              SelectedItem="{Binding Instances.SelectedInstance}"
+                              DisplayMemberPath="Name"
+                              Margin="6,0,6,16"/>
+
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="🖥  Dashboard"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Dashboard, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="Dashboard"/>
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="⚙  Config"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Config, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="Config"/>
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="👤  Players"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Players, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="Players"/>
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="💾  Saves &amp; Backups"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=SavesBackups, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="SavesBackups"/>
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="🧩  Workshop"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Workshop, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="Workshop"/>
+                    <RadioButton GroupName="Nav" Style="{StaticResource NavItemStyle}" Content="🗂  Instances"
+                                 IsChecked="{Binding SelectedTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Instances, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="Instances"/>
+                </StackPanel>
+
+                <Border DockPanel.Dock="Bottom" Margin="16,0" Padding="10" CornerRadius="8" Background="{StaticResource SurfaceAltBrush}">
+                    <StackPanel>
+                        <TextBlock Text="Status" Style="{StaticResource SubtleText}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Ellipse Width="8" Height="8" Fill="{Binding Dashboard.State, Converter={StaticResource StateToBrushConverter}}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{Binding Dashboard.State}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Content -->
+        <Grid Grid.Column="1" Margin="28,24,28,24">
+            <ContentControl>
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="Content" Value="{Binding Dashboard}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="Dashboard">
+                                <Setter Property="Content" Value="{Binding Dashboard}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="Config">
+                                <Setter Property="Content" Value="{Binding Config}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="Players">
+                                <Setter Property="Content" Value="{Binding Players}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="SavesBackups">
+                                <Setter Property="Content" Value="{Binding SavesBackups}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="Workshop">
+                                <Setter Property="Content" Value="{Binding Workshop}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedTab}" Value="Instances">
+                                <Setter Property="Content" Value="{Binding Instances}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
+        </Grid>
+    </Grid>
+</Window>
