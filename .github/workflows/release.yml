@@ -32,7 +32,9 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.event.inputs.tag || github.ref_name }}"
+          $numeric = $tag -replace '^v', ''
           "tag=$tag" >> $env:GITHUB_OUTPUT
+          "numeric=$numeric" >> $env:GITHUB_OUTPUT
 
       - name: Restore
         run: dotnet restore src/StormworksServerManager.App/StormworksServerManager.App.csproj -r win-x64 --verbosity normal
@@ -46,7 +48,7 @@ jobs:
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:Version=${{ steps.version.outputs.tag }}
+          -p:Version=${{ steps.version.outputs.numeric }}
           -o publish
 
       - name: Zip release artifact
