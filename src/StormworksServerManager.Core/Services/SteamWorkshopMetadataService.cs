@@ -21,29 +21,42 @@ public sealed class SteamWorkshopMetadataService : IDisposable
 {
     private const string DetailsEndpoint = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
 
-    /// <summary>How many "itemcount=100" requests run at once. A server's mod list is normally
-    /// small, but a user's overall Steam library (what the Workshop tab actually scans) can run
-    /// into the thousands. Steam's API rate-limits fairly aggressively for anonymous/keyless
-    /// callers, so this stays conservative rather than maximizing throughput - a slower fetch
-    /// beats one that trips a 429 and comes back mostly empty.</summary>
-    private const int MaxConcurrentBatches = 3;
+    /// <summary>How many item ids go into a single GetPublishedFileDetails request. Kept well
+    /// under what the endpoint nominally allows (up to 100) - smaller requests are individually
+    /// cheaper and less likely to get an anonymous, keyless caller flagged, even though it means
+    /// more requests overall for a large library.</summary>
+    public const int BatchSize = 50;
 
-    /// <summary>Minimum spacing between request *starts*, on top of the concurrency cap, so a
-    /// burst of freshly-released semaphore slots doesn't still fire near-simultaneously.</summary>
-    private static readonly TimeSpan MinRequestSpacing = TimeSpan.FromMilliseconds(300);
+    /// <summary>
+    /// Requests are made strictly one at a time - never in parallel - because concurrent
+    /// requests were observed to trigger Steam's rate limiting even with a low concurrency cap
+    /// and per-request spacing. A slower fetch that finishes beats a faster one that trips a 429
+    /// and comes back empty. The on-disk Workshop metadata cache is what makes this an acceptable
+    /// trade-off: this full walk only really happens once per machine, since every
+    /// previously-seen item after that is served from disk without hitting Steam at all.
+    /// </summary>
+    private static readonly TimeSpan MinRequestSpacing = TimeSpan.FromMilliseconds(1200);
 
     private const int MaxAttemptsPerBatch = 3;
 
     /// <summary>Upper bound on how long a single retry ever waits, whether that delay came from
     /// our own exponential backoff or from a Retry-After header. Steam has been observed sending
     /// Retry-After values on the order of a minute when truly rate limited; honoring that as-is
-    /// would make a 30+ batch fetch take many minutes to give up. Capping it means a sustained
+    /// would make a large fetch take many minutes just to give up. Capping it means a sustained
     /// rate limit is discovered (and reported to the user) in well under a minute instead.</summary>
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(8);
 
+    /// <summary>
+    /// If this many batches in a row fail outright (every retry exhausted), Steam isn't just
+    /// rate-limiting individual bursts - it's rejecting everything from this machine right now,
+    /// most likely a sustained, IP-level cooldown that no amount of pacing will get through. In
+    /// that case there is no point grinding through retries on every remaining batch (which could
+    /// otherwise take many more minutes only to fail the same way); stop early, keep whatever
+    /// succeeded before the streak started, and let the caller try again on a later Refresh.
+    /// </summary>
+    private const int CircuitBreakerThreshold = 3;
+
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
-    private readonly SemaphoreSlim _throttle = new(MaxConcurrentBatches);
-    private readonly SemaphoreSlim _spacingGate = new(1);
     private DateTime _nextRequestNotBefore = DateTime.MinValue;
 
     public async Task<SteamWorkshopFetchResult> GetItemDetailsAsync(
@@ -52,19 +65,32 @@ public sealed class SteamWorkshopMetadataService : IDisposable
         var result = new Dictionary<string, SteamWorkshopItemInfo>();
         if (publishedFileIds.Count == 0) return new SteamWorkshopFetchResult(result, 0);
 
-        var batchResults = await Task.WhenAll(Chunk(publishedFileIds, 100).Select(async batch =>
-        {
-            await _throttle.WaitAsync(cancellationToken);
-            try { return await FetchBatchWithRetryAsync(batch, cancellationToken); }
-            finally { _throttle.Release(); }
-        }));
-
+        var chunks = Chunk(publishedFileIds, BatchSize);
         var failedBatches = 0;
-        foreach (var batchResult in batchResults)
+        var consecutiveFailures = 0;
+
+        for (var i = 0; i < chunks.Count; i++)
         {
-            if (batchResult is null) { failedBatches++; continue; }
-            foreach (var (id, info) in batchResult)
-                result[id] = info;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var batchResult = await FetchBatchWithRetryAsync(chunks[i], cancellationToken);
+            if (batchResult is null)
+            {
+                failedBatches++;
+                consecutiveFailures++;
+
+                if (consecutiveFailures >= CircuitBreakerThreshold)
+                {
+                    failedBatches += chunks.Count - i - 1; // remaining batches never attempted
+                    break;
+                }
+            }
+            else
+            {
+                consecutiveFailures = 0;
+                foreach (var (id, info) in batchResult)
+                    result[id] = info;
+            }
         }
 
         return new SteamWorkshopFetchResult(result, failedBatches);
@@ -73,27 +99,18 @@ public sealed class SteamWorkshopMetadataService : IDisposable
     /// <summary>Waits out the shared minimum spacing gap, then bumps it forward for the next caller.</summary>
     private async Task WaitForSpacingAsync(CancellationToken cancellationToken)
     {
-        await _spacingGate.WaitAsync(cancellationToken);
-        try
-        {
-            var wait = _nextRequestNotBefore - DateTime.UtcNow;
-            if (wait > TimeSpan.Zero)
-                await Task.Delay(wait, cancellationToken);
-            _nextRequestNotBefore = DateTime.UtcNow + MinRequestSpacing;
-        }
-        finally
-        {
-            _spacingGate.Release();
-        }
+        var wait = _nextRequestNotBefore - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero)
+            await Task.Delay(wait, cancellationToken);
+        _nextRequestNotBefore = DateTime.UtcNow + MinRequestSpacing;
     }
 
     /// <summary>
     /// Null return means the batch never succeeded even after retries (its items keep whatever
     /// local fallback name/thumbnail they already had). Every attempt - including the last one -
-    /// must fail *gracefully* into a null return rather than throwing: this runs as one of many
-    /// parallel branches under Task.WhenAll in GetItemDetailsAsync, so an uncaught exception here
-    /// (e.g. a timeout on the final retry) would fault the whole batch and silently discard every
-    /// other batch's results too, not just this one's.
+    /// must fail *gracefully* into a null return rather than throwing, since an uncaught exception
+    /// here would abort the whole fetch and discard every batch that already succeeded, not just
+    /// this one.
     /// </summary>
     private async Task<Dictionary<string, SteamWorkshopItemInfo>?> FetchBatchWithRetryAsync(
         List<string> batch, CancellationToken cancellationToken)
@@ -207,10 +224,5 @@ public sealed class SteamWorkshopMetadataService : IDisposable
         return chunks;
     }
 
-    public void Dispose()
-    {
-        _http.Dispose();
-        _throttle.Dispose();
-        _spacingGate.Dispose();
-    }
+    public void Dispose() => _http.Dispose();
 }

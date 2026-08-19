@@ -165,7 +165,7 @@ public sealed partial class WorkshopViewModel : ObservableObject
 
             StatusMessage = $"Found {InstalledItems.Count} installed Workshop item(s) in {Categories.Count} categor{(Categories.Count == 1 ? "y" : "ies")}.";
             if (fetchResult.FailedBatchCount > 0)
-                StatusMessage += $" Steam wouldn't return names/thumbnails for ~{fetchResult.FailedBatchCount * 100} item(s) after retrying (rate limited) - they'll keep showing local/id-based names until the next refresh.";
+                StatusMessage += $" Steam wouldn't return names/thumbnails for ~{fetchResult.FailedBatchCount * SteamWorkshopMetadataService.BatchSize} item(s) after retrying (rate limited) - they'll keep showing local/id-based names until the next refresh.";
         });
     }
 
